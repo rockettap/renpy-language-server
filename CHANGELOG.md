@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-27
+
 - New `syntax` diagnostic rule, enabled as an error by default. It reports
   unterminated strings, unclosed or mismatched brackets, dangling line
   continuations, unexpected indentation, inconsistent dedents, missing block
