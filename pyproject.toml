@@ -1,6 +1,6 @@
 [project]
 name = "renpy-language-server"
-version = "0.3.0"
+version = "0.3.1"
 description = "Language server and formatter for Ren'Py scripts"
 readme = "README.md"
 authors = [
