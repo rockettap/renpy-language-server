@@ -673,6 +673,58 @@ def test_builtin_documentation_strips_unmatched_backticks() -> None:
     assert "in config.layers or config.top_layers." in documentation
 
 
+def test_automatic_asset_files_sort_after_declared_images_and_audio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pathlib import Path
+
+    from renpy_language_server import server  # pyright: ignore[reportPrivateUsage]
+    from renpy_language_server.assets import Asset
+    from renpy_language_server.index import WorkspaceIndex
+
+    class FakeAssets:
+        def images(self) -> list[Asset]:
+            return [Asset("image", "aaa auto", Path("/project/game/images/aaa.png"))]
+
+        def audio(self) -> list[Asset]:
+            return [Asset("audio", "aaa auto.ogg", Path("/project/game/audio/aaa.ogg"))]
+
+    index = WorkspaceIndex()
+    index.update(
+        "file:///project/script.rpy",
+        'image zzz declared = "zzz.png"\n',
+    )
+    monkeypatch.setattr(server, "_assets", FakeAssets())
+    monkeypatch.setattr(server, "_index", index)
+
+    symbols = server._completion_symbols(  # pyright: ignore[reportPrivateUsage]
+        include_assets=True
+    )
+    declared_image = next(
+        item for item in symbols["image"] if item.label == "zzz declared"
+    )
+    automatic_image = next(
+        item for item in symbols["image"] if item.label == "aaa auto"
+    )
+    assert automatic_image.sort_text == f"{server._AUTOMATIC_ASSET_SORT}aaa auto"  # pyright: ignore[reportPrivateUsage]
+    assert (
+        declared_image.sort_text
+        or server._COMPLETION_SORT["image"] + declared_image.label  # pyright: ignore[reportPrivateUsage]
+    ) < automatic_image.sort_text
+
+    source = 'define audio.zzz = "zzz.ogg"\n'
+    result = complete(source, "    play music ", symbols)
+    audio_items = [item for item in result.items if item.kind == "audio"]
+    assert [item.label for item in audio_items] == ["audio.zzz", "aaa auto.ogg"]
+    automatic_audio = audio_items[1]
+    assert automatic_audio.sort_text == (
+        f"{server._AUTOMATIC_ASSET_SORT}aaa auto.ogg"  # pyright: ignore[reportPrivateUsage]
+    )
+    assert server._COMPLETION_SORT[audio_items[0].kind] + audio_items[0].label < (  # pyright: ignore[reportPrivateUsage]
+        automatic_audio.sort_text
+    )
+
+
 def test_automatic_assets_can_be_excluded(monkeypatch: pytest.MonkeyPatch) -> None:
     from pathlib import Path
 

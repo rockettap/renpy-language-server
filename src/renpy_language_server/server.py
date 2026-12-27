@@ -347,6 +347,7 @@ def _completion_symbols(include_assets: bool = True) -> dict[str, list[Completio
                     kind="image",
                     detail="image file",
                     documentation=f"Automatic image `{asset.name}` at {asset.path}",
+                    sort_text=f"{_AUTOMATIC_ASSET_SORT}{asset.name}",
                 )
             )
 
@@ -357,6 +358,7 @@ def _completion_symbols(include_assets: bool = True) -> dict[str, list[Completio
                 detail="audio file",
                 documentation=f"Automatic audio `{asset.name}` at {asset.path}",
                 insert_text=f'"{asset.name}"',
+                sort_text=f"{_AUTOMATIC_ASSET_SORT}{asset.name}",
             )
             for asset in _assets.audio()
         ]
@@ -392,6 +394,10 @@ _COMPLETION_KIND = {
     "persistent": types.CompletionItemKind.Variable,
     "variable": types.CompletionItemKind.Variable,
 }
+
+# Automatic asset files come after declared images and audio variables, so
+# typing an image or audio name offers project definitions before disk files.
+_AUTOMATIC_ASSET_SORT = "4"
 
 _COMPLETION_SORT = {
     "keyword": "0",

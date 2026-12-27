@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-27
+
+- Automatic image and audio file completions now sort after declared image and
+  audio variables, so project declarations appear first when typing an image
+  name or audio target.
+- Documentation now refers to the Zed extension as Ren'Py DevTools.
+
 ## 0.3.0 - 2026-12-27
 
 - New `syntax` diagnostic rule, enabled as an error by default. It reports

@@ -2,8 +2,8 @@
 
 Language server and formatter for [Ren'Py](https://www.renpy.org) scripts, built with
 [pygls](https://github.com/openlawlibrary/pygls) and managed with [uv](https://docs.astral.sh/uv/).
-Part of [renpy-zed](https://github.com/rockettap/renpy-zed) (Ren'Py support
-for Zed), but it speaks standard LSP and works with any client.
+Part of [Ren'Py DevTools](https://github.com/rockettap/renpy-devtools) (Ren'Py
+support for Zed), but it speaks standard LSP and works with any client.
 
 Requires Python 3.10 or newer.
 
@@ -114,7 +114,7 @@ To enforce formatting on every pull request, see
 ### Debug adapter
 
 `renpy-language-server dap` speaks DAP over stdin/stdout. It is normally launched by the
-`renpy-zed` Zed extension, but any DAP client can start it. A launch
+`renpy-devtools` Zed extension, but any DAP client can start it. A launch
 configuration accepts:
 
 | Field     | Default | Meaning                                                       |
@@ -139,8 +139,9 @@ rejected.
 
 ### In Zed
 
-Until the renpy-zed extension is published, point Zed at the binary
-(`which renpy-language-server`) in `settings.json`:
+Until the Ren'Py DevTools extension is published in the Zed extension
+catalog, point Zed at the binary (`which renpy-language-server`) in
+`settings.json`:
 
 ```json
 {
@@ -161,7 +162,7 @@ attach a menu choice's fold to the next choice:
 ```json
 {
   "languages": {
-    "Ren'Py": { "document_folding_ranges": "on" }
+    "Ren'Py DevTools": { "document_folding_ranges": "on" }
   }
 }
 ```
