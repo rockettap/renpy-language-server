@@ -95,6 +95,14 @@ def test_comment_at_dedent_closes_the_previous_block() -> None:
     assert result.blocks[1].end_line == 4
 
 
+def test_column_zero_comment_inside_python_block_does_not_close_it() -> None:
+    source = "init python:\n# comment\n    x = 1\n"
+    result = analyze(source)
+
+    assert result.blocks[0].end_line == 2
+    assert result.lines[2].depth == 1
+
+
 def test_empty_block_has_no_body() -> None:
     source = "label start:\nlabel next:\n    return\n"
     result = analyze(source)

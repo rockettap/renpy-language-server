@@ -9,18 +9,27 @@ from renpy_language_server.assets import AssetIndex
 from renpy_language_server.diagnostics import (
     COMPARISON,
     DUPLICATE_LABEL,
+    EMPTY_CONDITION,
     FILENAME,
+    INCONSISTENT_DEDENT,
     INDENTATION,
+    INVALID_ATL_BLOCK,
+    INVALID_SCREEN_ELEMENT,
     INVALID_VARIABLE,
+    MISSING_BODY,
+    MISSING_COLON,
     OBSOLETE_API,
+    PYTHON_SYNTAX_ERROR,
     RESERVED_NAMES,
     STRAY_DOLLAR,
     TABS,
+    UNCLOSED_BRACKET,
     UNDEFINED_PERSISTENT,
     UNDEFINED_SCREEN,
     UNDEFINED_STORE,
     UNKNOWN_IMAGE,
     UNKNOWN_LABEL,
+    UNTERMINATED_STRING,
     diagnostics_for_document,
     indentation_diagnostics,
     unknown_label_diagnostics,
@@ -68,14 +77,22 @@ def test_clean_two_and_four_space_files_are_quiet() -> None:
     assert codes(four, index_with(four)) == []
 
 
-def test_mixed_indentation_warns() -> None:
+def test_mixed_indentation_is_a_syntax_error() -> None:
     source = 'label start:\n    e "Hi."\n  return\n'
-    assert codes(source) == [INDENTATION]
+    assert codes(source) == [INCONSISTENT_DEDENT]
+
+    indentation_only = Settings(diagnostic_rules={"syntax": "off"})
+    result = diagnostics_for_document(source, index_with(source), indentation_only)
+    assert [item.code for item in result] == [INDENTATION]
 
 
-def test_empty_body_warns() -> None:
+def test_empty_body_is_a_syntax_error() -> None:
     source = "label start:\nlabel next:\n    return\n"
-    assert codes(source) == [INDENTATION]
+    assert codes(source) == [MISSING_BODY]
+
+    indentation_only = Settings(diagnostic_rules={"syntax": "off"})
+    result = diagnostics_for_document(source, index_with(source), indentation_only)
+    assert [item.code for item in result] == [INDENTATION]
 
 
 def test_continuations_strings_comments_and_blanks_are_ignored() -> None:
@@ -233,7 +250,7 @@ def test_comparison_rule_ignores_strings_and_real_comparisons() -> None:
 
 def test_stray_dollar_rule_allows_a_statement_prefix() -> None:
     assert rule_codes("label start:\n    $ x = 1\n") == []
-    assert rule_codes("label start:\n    $ x = 1 $ y\n") == [STRAY_DOLLAR]
+    assert STRAY_DOLLAR in rule_codes("label start:\n    $ x = 1 $ y\n")
     assert rule_codes('label start:\n    e "Cost $5"\n') == []
 
 
@@ -331,3 +348,74 @@ def test_severity_and_rule_switch_are_configurable() -> None:
 
     disabled = Settings(diagnostic_rules={"tabs": "off"})
     assert diagnostics_for_document(source, index_with(source), disabled) == []
+
+
+def test_syntax_errors_are_errors_by_default_and_configurable() -> None:
+    source = 'label start:\n    e "unterminated\n'
+    index = index_with(source)
+
+    result = diagnostics_for_document(source, index, Settings())
+    assert [item.code for item in result] == [UNTERMINATED_STRING]
+    assert result[0].source == "renpy-language-server"
+    assert result[0].code == "unterminated-string"
+    assert result[0].severity == types.DiagnosticSeverity.Error
+
+    warning = Settings(diagnostic_rules={"syntax": "warning"})
+    result = diagnostics_for_document(source, index, warning)
+    assert [item.code for item in result] == [UNTERMINATED_STRING]
+    assert result[0].severity == types.DiagnosticSeverity.Warning
+
+    disabled = Settings(diagnostic_rules={"syntax": "off"})
+    assert diagnostics_for_document(source, index, disabled) == []
+
+
+def test_missing_colon_does_not_add_body_indentation_warnings() -> None:
+    source = "label start\n    return\n"
+    result = diagnostics_for_document(source, index_with(source), Settings())
+
+    assert [item.code for item in result] == [MISSING_COLON]
+
+
+def test_syntax_diagnostic_uses_utf16_columns() -> None:
+    source = 'label start:\n    $ x = "😀" + (1\n    return\n'
+    result = diagnostics_for_document(source, index_with(source), Settings())
+
+    assert [item.code for item in result] == [UNCLOSED_BRACKET]
+    assert result[0].range.start.line == 1
+    assert result[0].range.start.character == 17
+    assert result[0].range.end.character == 18
+
+
+def test_syntax_diagnostic_handles_crlf_sources() -> None:
+    source = 'label start:\r\n    $ x = "😀" + (1\r\n    return\r\n'
+    result = diagnostics_for_document(source, index_with(source), Settings())
+
+    assert [item.code for item in result] == [UNCLOSED_BRACKET]
+    assert result[0].range.start.line == 1
+    assert result[0].range.start.character == 17
+
+
+def test_new_syntax_families_are_opt_in_and_wired() -> None:
+    cases = {
+        "syntax_statement": (
+            "label start:\n    if :\n        pass\n",
+            EMPTY_CONDITION,
+        ),
+        "syntax_python": ("init python:\n    x =\n", PYTHON_SYNTAX_ERROR),
+        "syntax_screen": (
+            "screen menu():\n    frobnicate:\n        text 'Hi'\n",
+            INVALID_SCREEN_ELEMENT,
+        ),
+        "syntax_atl": (
+            "transform bounce:\n    frobnicate:\n        xalign 0.5\n",
+            INVALID_ATL_BLOCK,
+        ),
+    }
+
+    for rule, (source, code) in cases.items():
+        index = index_with(source)
+        assert diagnostics_for_document(source, index, Settings()) == []
+
+        enabled = Settings(diagnostic_rules={rule: "warning"})
+        result = diagnostics_for_document(source, index, enabled)
+        assert [item.code for item in result] == [code]
