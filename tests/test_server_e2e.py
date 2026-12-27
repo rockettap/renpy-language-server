@@ -581,7 +581,7 @@ def test_navigation_diagnostics_and_range_over_stdio(tmp_path: Path) -> None:
         codes = [
             item["code"] for item in cast(list[dict[str, Any]], params["diagnostics"])
         ]
-        assert codes == ["renpy-language-server.indentation"]
+        assert codes == ["indentation"]
 
         _send(
             process.stdin,
@@ -1569,7 +1569,7 @@ def test_workspace_diagnostics_cover_closed_files(tmp_path: Path) -> None:
                 for item in cast(list[dict[str, Any]], params["diagnostics"])
             ]
 
-        assert published[script_uri] == ["renpy-language-server.tabs"]
+        assert published[script_uri] == ["tabs"]
         assert published[clean.as_uri()] == []
 
         _send(
@@ -1927,6 +1927,103 @@ def test_code_actions_over_stdio(tmp_path: Path) -> None:
             {"jsonrpc": "2.0", "id": 3, "method": "shutdown", "params": None},
         )
         _response(process.stdout, 3)
+        _send(process.stdin, {"jsonrpc": "2.0", "method": "exit", "params": None})
+        process.wait(timeout=5)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
+        log_file.close()
+
+
+def test_syntax_diagnostics_are_published_and_cleared_over_stdio(
+    tmp_path: Path,
+) -> None:
+    source = 'label start:\n    e "unterminated\n'
+    fixed = 'label start:\n    e "closed"\n'
+    document = tmp_path / "script.rpy"
+    document.write_text(source, encoding="utf-8")
+    uri = document.as_uri()
+
+    log_path = tmp_path / "server.log"
+    log_file = log_path.open("wb")
+    env = os.environ.copy()
+    env.pop("RENPY_LANGUAGE_SERVER_DEBUG", None)
+
+    process = subprocess.Popen(
+        [sys.executable, "-m", "renpy_language_server"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=log_file,
+        env=env,
+    )
+    assert process.stdin is not None
+    assert process.stdout is not None
+
+    try:
+        _send(
+            process.stdin,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "processId": os.getpid(),
+                    "rootUri": tmp_path.as_uri(),
+                    "capabilities": {},
+                    "workspaceFolders": [{"uri": tmp_path.as_uri(), "name": "tmp"}],
+                },
+            },
+        )
+        _response(process.stdout, 1)
+        _send(
+            process.stdin,
+            {"jsonrpc": "2.0", "method": "initialized", "params": {}},
+        )
+        _send(
+            process.stdin,
+            {
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {
+                    "textDocument": {
+                        "uri": uri,
+                        "languageId": "renpy",
+                        "version": 1,
+                        "text": source,
+                    }
+                },
+            },
+        )
+
+        notification = _notification(process.stdout, "textDocument/publishDiagnostics")
+        params = cast(dict[str, Any], notification["params"])
+        diagnostics = cast(list[dict[str, Any]], params["diagnostics"])
+        assert [item["code"] for item in diagnostics] == ["unterminated-string"]
+        assert diagnostics[0]["severity"] == 1
+        assert diagnostics[0]["range"]["start"] == {"line": 1, "character": 6}
+
+        _send(
+            process.stdin,
+            {
+                "jsonrpc": "2.0",
+                "method": "textDocument/didChange",
+                "params": {
+                    "textDocument": {"uri": uri, "version": 2},
+                    "contentChanges": [{"text": fixed}],
+                },
+            },
+        )
+
+        notification = _notification(process.stdout, "textDocument/publishDiagnostics")
+        params = cast(dict[str, Any], notification["params"])
+        assert params["diagnostics"] == []
+
+        _send(
+            process.stdin,
+            {"jsonrpc": "2.0", "id": 2, "method": "shutdown", "params": None},
+        )
+        _response(process.stdout, 2)
         _send(process.stdin, {"jsonrpc": "2.0", "method": "exit", "params": None})
         process.wait(timeout=5)
     finally:
