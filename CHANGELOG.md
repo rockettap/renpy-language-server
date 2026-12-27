@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- New `syntax` diagnostic rule, enabled as an error by default. It reports
+  unterminated strings, unclosed or mismatched brackets, dangling line
+  continuations, unexpected indentation, inconsistent dedents, missing block
+  bodies and missing colons for block statements. Syntax errors take precedence
+  over the style-oriented indentation warning on the same line. Set
+  `diagnostic_rules: {"syntax": "off"}` to disable the rule.
+- Diagnostic codes are now short rule names instead of
+  `renpy-language-server.<rule>`, matching the `source` plus `code` convention
+  used by tools such as basedpyright. For example, clients now show
+  `(renpy-language-server unknown-image)` instead of repeating the source
+  prefix in the code. Syntax diagnostics use issue-specific codes such as
+  `unexpected-indentation`, `missing-block-body` and `unterminated-string`
+  rather than a generic `syntax` code.
+- New opt-in syntax rule families, disabled by default:
+  `syntax_statement` checks declaration names, conditions, `for` shape,
+  `jump`/`call` targets and menu choice colons; `syntax_python` parses
+  `python:` bodies and `$` statements with `ast.parse` without executing them;
+  `syntax_screen` checks screen element names, control flow and `use` clauses;
+  `syntax_atl` checks ATL blocks, statements, durations and warpers. Enable
+  them through `diagnostic_rules`, for example
+  `{"syntax_statement": "warning", "syntax_python": "error"}`.
+
 ## 0.2.3 - 2026-11-19
 
 - Report the language-server version with a single `v` prefix. The server now

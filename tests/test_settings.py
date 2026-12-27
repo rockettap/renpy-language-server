@@ -42,6 +42,7 @@ def test_defaults_match_current_behaviour() -> None:
     assert settings.member_references is True
     assert settings.diagnostics_mode == "open"
     assert settings.diagnostic_rules == DEFAULT_DIAGNOSTIC_RULES
+    assert settings.diagnostic_rules["syntax"] == "error"
     assert settings.parser == "light"
 
 
@@ -82,6 +83,34 @@ def test_bool_is_not_accepted_as_an_integer() -> None:
 
 def test_semantic_tokens_can_be_toggled() -> None:
     assert merge_settings(Settings(), {"semantic_tokens": True}).semantic_tokens is True
+
+
+def test_syntax_rule_can_be_configured() -> None:
+    warning = merge_settings(Settings(), {"diagnostic_rules": {"syntax": "warning"}})
+    disabled = merge_settings(Settings(), {"diagnostic_rules": {"syntax": "off"}})
+
+    assert warning.diagnostic_rules["syntax"] == "warning"
+    assert disabled.diagnostic_rules["syntax"] == "off"
+
+
+def test_new_syntax_families_can_be_configured_independently() -> None:
+    merged = merge_settings(
+        Settings(),
+        {
+            "diagnostic_rules": {
+                "syntax_statement": "warning",
+                "syntax_python": "error",
+                "syntax_screen": "off",
+                "syntax_atl": "warning",
+            }
+        },
+    )
+
+    assert merged.diagnostic_rules["syntax_statement"] == "warning"
+    assert merged.diagnostic_rules["syntax_python"] == "error"
+    assert merged.diagnostic_rules["syntax_screen"] == "off"
+    assert merged.diagnostic_rules["syntax_atl"] == "warning"
+    assert merged.diagnostic_rules["syntax"] == "error"
 
 
 def test_completion_assets_and_workspace_symbols_can_be_toggled() -> None:
@@ -200,6 +229,10 @@ def test_new_diagnostic_rules_default_to_off() -> None:
     assert settings.diagnostic_rules["indentation"] == "warning"
     assert settings.diagnostic_rules["unknown_label"] == "warning"
     assert settings.diagnostic_rules["tabs"] == "warning"
+    assert settings.diagnostic_rules["syntax_statement"] == "off"
+    assert settings.diagnostic_rules["syntax_python"] == "off"
+    assert settings.diagnostic_rules["syntax_screen"] == "off"
+    assert settings.diagnostic_rules["syntax_atl"] == "off"
     assert settings.diagnostic_rules["filename"] == "off"
     assert settings.diagnostic_rules["unknown_image"] == "off"
 

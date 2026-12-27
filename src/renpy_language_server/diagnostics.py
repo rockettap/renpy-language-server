@@ -32,24 +32,94 @@ from .settings import (
     DiagnosticSeveritySetting,
     Settings,
 )
+from .syntax import SyntaxIssue, syntax_issues
+from .syntax_atl import atl_issues
+from .syntax_python import python_issues
+from .syntax_screen import screen_issues
+from .syntax_statement import statement_issues
 
 SOURCE = "renpy-language-server"
 
 _RULE_CODES = {
-    "indentation": "renpy-language-server.indentation",
-    "tabs": "renpy-language-server.tabs",
-    "filename": "renpy-language-server.filename",
-    "invalid_variable": "renpy-language-server.invalid-variable",
-    "reserved_names": "renpy-language-server.reserved-names",
-    "comparison": "renpy-language-server.comparison",
-    "stray_dollar": "renpy-language-server.stray-dollar",
-    "obsolete_api": "renpy-language-server.obsolete-api",
-    "undefined_persistent": "renpy-language-server.undefined-persistent",
-    "undefined_store": "renpy-language-server.undefined-store",
-    "duplicate_label": "renpy-language-server.duplicate-label",
-    "unknown_label": "renpy-language-server.unknown-label",
-    "unknown_image": "renpy-language-server.unknown-image",
-    "undefined_screen": "renpy-language-server.undefined-screen",
+    "indentation": "indentation",
+    "tabs": "tabs",
+    "syntax": "syntax",
+    "syntax_statement": "syntax-statement",
+    "syntax_python": "syntax-python",
+    "syntax_screen": "syntax-screen",
+    "syntax_atl": "syntax-atl",
+    "filename": "filename",
+    "invalid_variable": "invalid-variable",
+    "reserved_names": "reserved-names",
+    "comparison": "comparison",
+    "stray_dollar": "stray-dollar",
+    "obsolete_api": "obsolete-api",
+    "undefined_persistent": "undefined-persistent",
+    "undefined_store": "undefined-store",
+    "duplicate_label": "duplicate-label",
+    "unknown_label": "unknown-label",
+    "unknown_image": "unknown-image",
+    "undefined_screen": "undefined-screen",
+}
+
+UNEXPECTED_INDENTATION = "unexpected-indentation"
+INCONSISTENT_DEDENT = "inconsistent-dedent"
+MISSING_BODY = "missing-block-body"
+MISSING_COLON = "missing-colon"
+UNTERMINATED_STRING = "unterminated-string"
+UNCLOSED_BRACKET = "unclosed-bracket"
+MISMATCHED_BRACKET = "mismatched-bracket"
+DANGLING_CONTINUATION = "dangling-continuation"
+
+INVALID_LABEL_NAME = "invalid-label-name"
+INVALID_SCREEN_NAME = "invalid-screen-name"
+INVALID_TRANSFORM_NAME = "invalid-transform-name"
+EMPTY_CONDITION = "empty-condition"
+INVALID_FOR_STATEMENT = "invalid-for-statement"
+INVALID_JUMP_TARGET = "invalid-jump-target"
+MISSING_MENU_COLON = "missing-menu-colon"
+
+PYTHON_SYNTAX_ERROR = "python-syntax-error"
+PYTHON_INDENTATION_ERROR = "python-indentation-error"
+PYTHON_UNTERMINATED_STRING = "python-unterminated-string"
+
+INVALID_SCREEN_ELEMENT = "invalid-screen-element"
+MISSING_SCREEN_COLON = "missing-screen-colon"
+INVALID_SCREEN_USE = "invalid-screen-use"
+INVALID_SCREEN_STATEMENT = "invalid-screen-statement"
+
+INVALID_ATL_STATEMENT = "invalid-atl-statement"
+MISSING_ATL_COLON = "missing-atl-colon"
+INVALID_ATL_DURATION = "invalid-atl-duration"
+INVALID_ATL_BLOCK = "invalid-atl-block"
+
+_SYNTAX_CODES = {
+    "unexpected-indent": UNEXPECTED_INDENTATION,
+    "inconsistent-dedent": INCONSISTENT_DEDENT,
+    "missing-body": MISSING_BODY,
+    "missing-colon": MISSING_COLON,
+    "unterminated-string": UNTERMINATED_STRING,
+    "unclosed-bracket": UNCLOSED_BRACKET,
+    "mismatched-bracket": MISMATCHED_BRACKET,
+    "dangling-continuation": DANGLING_CONTINUATION,
+    "invalid-label-name": INVALID_LABEL_NAME,
+    "invalid-screen-name": INVALID_SCREEN_NAME,
+    "invalid-transform-name": INVALID_TRANSFORM_NAME,
+    "empty-condition": EMPTY_CONDITION,
+    "invalid-for-statement": INVALID_FOR_STATEMENT,
+    "invalid-jump-target": INVALID_JUMP_TARGET,
+    "missing-menu-colon": MISSING_MENU_COLON,
+    "python-syntax-error": PYTHON_SYNTAX_ERROR,
+    "python-indentation-error": PYTHON_INDENTATION_ERROR,
+    "python-unterminated-string": PYTHON_UNTERMINATED_STRING,
+    "invalid-screen-element": INVALID_SCREEN_ELEMENT,
+    "missing-screen-colon": MISSING_SCREEN_COLON,
+    "invalid-screen-use": INVALID_SCREEN_USE,
+    "invalid-screen-statement": INVALID_SCREEN_STATEMENT,
+    "invalid-atl-statement": INVALID_ATL_STATEMENT,
+    "missing-atl-colon": MISSING_ATL_COLON,
+    "invalid-atl-duration": INVALID_ATL_DURATION,
+    "invalid-atl-block": INVALID_ATL_BLOCK,
 }
 
 INDENTATION = _RULE_CODES["indentation"]
@@ -225,6 +295,27 @@ def diagnostics_for_document(
     if document is None or document.source != source:
         document = parse_document(uri, source, options=index.options)
 
+    core_syntax = (
+        syntax_issues(source, analysis)
+        if any(
+            _severity(settings, rule) is not None
+            for rule in (
+                "syntax",
+                "syntax_statement",
+                "syntax_python",
+                "syntax_screen",
+                "syntax_atl",
+            )
+        )
+        else []
+    )
+    syntax = core_syntax if _severity(settings, "syntax") else []
+    core_lines = {issue.line for issue in core_syntax}
+    suppress_lines: frozenset[int] | set[int] = (
+        core_lines if syntax else frozenset[int]()
+    )
+    syntax_all = list(syntax)
+
     result: list[types.Diagnostic] = []
     for rule in _RULE_CODES:
         severity = _severity(settings, rule)
@@ -234,6 +325,29 @@ def diagnostics_for_document(
             result += indentation_diagnostics(analysis, raw_lines, severity)
         elif rule == "tabs":
             result += tabs_diagnostics(raw_lines, analysis, severity)
+        elif rule == "syntax":
+            result += syntax_diagnostics(syntax, raw_lines, severity)
+        elif rule == "syntax_statement":
+            family = statement_issues(source, analysis, skip_lines=suppress_lines)
+            syntax_all.extend(family)
+            result += syntax_diagnostics(family, raw_lines, severity)
+        elif rule == "syntax_python":
+            family = python_issues(source, analysis, skip_lines=suppress_lines)
+            syntax_all.extend(family)
+            result += syntax_diagnostics(family, raw_lines, severity)
+        elif rule == "syntax_screen":
+            family = screen_issues(source, analysis, skip_lines=suppress_lines)
+            syntax_all.extend(family)
+            result += syntax_diagnostics(family, raw_lines, severity)
+        elif rule == "syntax_atl":
+            family = atl_issues(
+                source,
+                analysis,
+                settings.numeric_warpers,
+                skip_lines=suppress_lines,
+            )
+            syntax_all.extend(family)
+            result += syntax_diagnostics(family, raw_lines, severity)
         elif rule == "filename":
             result += filename_diagnostics(source, raw_lines, uri, severity)
         elif rule == "invalid_variable":
@@ -258,6 +372,25 @@ def diagnostics_for_document(
             result += unknown_image_diagnostics(document, index, assets, severity)
         elif rule == "undefined_screen":
             result += undefined_screen_diagnostics(document, index, severity)
+
+    # A syntax error is more precise than the style-oriented indentation rule;
+    # showing both on the same line (or on the intended body of a statement
+    # that is missing its colon) only adds noise.
+    indentation_skip = {issue.line for issue in syntax_all}
+    for issue in syntax_all:
+        if issue.kind in {
+            "missing-colon",
+            "missing-menu-colon",
+            "missing-screen-colon",
+            "missing-atl-colon",
+        }:
+            indentation_skip.update(_missing_colon_body_lines(analysis, issue.line))
+    if indentation_skip:
+        result = [
+            item
+            for item in result
+            if item.code != INDENTATION or item.range.start.line not in indentation_skip
+        ]
     return result
 
 
@@ -302,6 +435,58 @@ def indentation_diagnostics(
                 )
             )
 
+    return result
+
+
+def _missing_colon_body_lines(analysis: Analysis, header_line: int) -> set[int]:
+    """Lines that belong to the intended body of a missing-colon statement."""
+    header = analysis.line_at(header_line)
+    if header is None:
+        return set()
+
+    result: set[int] = set()
+    for line in analysis.lines:
+        if line.start_line <= header_line or line.kind in {"blank", "comment"}:
+            continue
+        if line.kind == "continuation":
+            continue
+        if line.indent <= header.indent:
+            break
+        result.add(line.start_line)
+    return result
+
+
+def syntax_diagnostics(
+    issues: Sequence[SyntaxIssue],
+    raw_lines: Sequence[str],
+    severity: DiagnosticSeveritySetting = "error",
+) -> list[types.Diagnostic]:
+    """Report unambiguous lexical and block-structure errors."""
+    result: list[types.Diagnostic] = []
+    for issue in issues:
+        if issue.line >= len(raw_lines):
+            continue
+        raw = raw_lines[issue.line]
+        start = utf16_length(raw[: issue.character])
+        if issue.end_line == issue.line:
+            end = start + utf16_length(raw[issue.character : issue.end_character])
+        else:
+            end_raw = (
+                raw_lines[issue.end_line] if issue.end_line < len(raw_lines) else ""
+            )
+            end = utf16_length(end_raw[: issue.end_character])
+        result.append(
+            types.Diagnostic(
+                range=types.Range(
+                    start=types.Position(line=issue.line, character=start),
+                    end=types.Position(line=issue.end_line, character=end),
+                ),
+                message=issue.message,
+                severity=_SEVERITIES[severity],
+                source=SOURCE,
+                code=_SYNTAX_CODES[issue.kind],
+            )
+        )
     return result
 
 
