@@ -61,10 +61,11 @@ Requires Python 3.10 or newer.
   is available from spaces, `.`, `(`, `@` and `-`
 - Completion documentation is sent as Markdown, so signature fences and inline
   code render as code blocks in the editor
-- configurable diagnostics for indentation, tabs, filenames, variable names,
-  comparisons, stray `$`, obsolete APIs, unknown labels and images, undefined
-  screens, persistent/store variables and duplicate labels, with per-rule
-  severity and open-file or workspace modes (see [Settings](#settings))
+- configurable diagnostics for syntax errors, indentation, tabs, filenames,
+  variable names, comparisons, stray `$`, obsolete APIs, unknown labels and
+  images, undefined screens, persistent/store variables and duplicate labels,
+  with per-rule severity and open-file or workspace modes (see
+  [Settings](#settings))
 - `textDocument/foldingRange` for labels, menus, menu choices, screens,
   transforms and other indented blocks
 - `renpy-language-server dap`, a launch-only Debug Adapter Protocol server that starts a
@@ -190,6 +191,11 @@ The server accepts settings from the language client's `initializationOptions`
     "unknown_label_diagnostics": true,
     "diagnostics_mode": "open",
     "diagnostic_rules": {
+      "syntax": "error",
+      "syntax_statement": "off",
+      "syntax_python": "off",
+      "syntax_screen": "off",
+      "syntax_atl": "off",
       "indentation": "warning",
       "tabs": "warning",
       "unknown_label": "warning"
@@ -239,14 +245,29 @@ The server accepts settings from the language client's `initializationOptions`
 | `extended_index`            | `true`    | Index Python classes, stores and related declaration families   |
 | `member_references`         | `true`    | Index `self.x` / `Class.x` / `persistent.x` / `store.x`         |
 
-`diagnostic_rules` accepts these keys: `indentation`, `tabs`, `filename`,
-`invalid_variable`, `reserved_names`, `comparison`, `stray_dollar`,
-`obsolete_api`, `undefined_persistent`, `undefined_store`, `duplicate_label`,
-`unknown_label`, `unknown_image` and `undefined_screen`. The two pre-existing
-rules (`indentation`, `unknown_label`) and `tabs` default to `warning`; all
-newer rules default to `off` until they have been validated on real projects.
-Set a rule to `error` for stricter projects, or to `off` to silence it. The
-legacy `unknown_label_diagnostics` flag still maps to the `unknown_label` rule.
+`diagnostic_rules` accepts these keys: `syntax`, `syntax_statement`,
+`syntax_python`, `syntax_screen`, `syntax_atl`, `indentation`, `tabs`,
+`filename`, `invalid_variable`, `reserved_names`, `comparison`,
+`stray_dollar`, `obsolete_api`, `undefined_persistent`, `undefined_store`,
+`duplicate_label`, `unknown_label`, `unknown_image` and `undefined_screen`.
+`syntax` defaults to `error`; the two pre-existing rules (`indentation`,
+`unknown_label`) and `tabs` default to `warning`; apart from `syntax`, newer
+rules default to `off` until they have been validated on real projects. Set a
+rule to `error` for stricter projects, or to `off` to silence it. The legacy
+`unknown_label_diagnostics` flag still maps to the `unknown_label` rule.
+
+The opt-in syntax families can be enabled independently:
+
+| Rule               | Checks                                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------- |
+| `syntax_statement` | Declaration names, conditions, `for` shape, `jump`/`call` targets and menu choice colons |
+| `syntax_python`    | `python:` bodies and `$` statements parsed with `ast` (never executed)                   |
+| `syntax_screen`    | Screen element names, screen control flow and `use` clauses                              |
+| `syntax_atl`       | ATL blocks, statements, durations and warpers                                            |
+
+Syntax diagnostics use specific codes such as `unexpected-indentation`,
+`invalid-label-name`, `python-syntax-error`, `invalid-screen-element` and
+`invalid-atl-duration`, rather than a generic `syntax` code.
 
 Semantic tokens are disabled by default because Zed already highlights Ren'Py
 through tree-sitter and the two layers should be validated together. Set
@@ -254,10 +275,13 @@ through tree-sitter and the two layers should be validated together. Set
 built-in and obsolete-API tokens; the capability and legend are always
 advertised, and the provider returns an empty stream while disabled.
 
-Diagnostics have the source `renpy-language-server` and a stable code such as
-`renpy-language-server.unknown-image`. In `workspace` mode the server publishes diagnostics
-for every indexed file on startup and after configuration, save and watched-file
-events; normal typing only rechecks the current document.
+Diagnostics have the source `renpy-language-server` and a short, specific
+code, so clients display them as
+`(renpy-language-server unknown-image)` or
+`(renpy-language-server unexpected-indentation)`. In `workspace` mode the
+server publishes diagnostics for every indexed file on startup and after
+configuration, save and watched-file events; normal typing only rechecks the
+current document.
 
 Rename follows the indexed references: `jump` / `call`, screen statements,
 `show` / `scene` / `hide`, `at`, dialogue speakers and style parents. Variables
@@ -347,6 +371,12 @@ brackets is the only operator the spacing pass tightens; top-level assignment
   rewritten; `pause delay`, `1 + 2`, `max(1, 2)` and other expressions keep
   their spelling. Custom ATL warpers can be listed in `numeric_warpers`; they
   are added to the built-in warper names.
+- Syntax diagnostics cover unterminated strings, unbalanced brackets, dangling
+  line continuations and indentation/block structure. A stray quote is reported
+  once at its opening delimiter instead of producing a cascade of errors. The
+  opt-in `syntax_statement`, `syntax_python`, `syntax_screen` and `syntax_atl`
+  rules add conservative grammar checks for statements, Python, screen language
+  and ATL, while leaving custom statements and properties alone.
 - Diagnostics are intentionally conservative. Newer rules are opt-in, and each
   rule can be reduced to a warning or disabled independently.
 - Ruff formatting changes more than whitespace, so it is opt-in and failure-safe.
@@ -375,6 +405,7 @@ uv run pyright
 - `strings.py`: physical-line string spans shared by semantic tokens
 - `semantic.py`: opt-in semantic tokens and UTF-16 delta encoding
 - `definition.py`: literal `jump` / `call` target resolution
+- `syntax.py`: conservative lexical and block-structure syntax checks
 - `diagnostics.py`: configurable per-rule diagnostics and workspace publishing
 - `code_actions.py`: safe quick fixes for diagnostics
 - `symbols.py`: LSP document and workspace symbols

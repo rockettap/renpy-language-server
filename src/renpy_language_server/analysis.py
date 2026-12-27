@@ -109,7 +109,10 @@ def analyze(source: str, *, default_indent: int = 4) -> Analysis:
     lines: list[LogicalLine] = []
 
     for item in pending:
-        if item.kind != "blank":
+        # Comments are ignored by Ren'Py's lexer, so their indentation must not
+        # close a block.  A column-0 comment inside a Python block used to reset
+        # the stack and make every following line look top-level.
+        if item.kind not in {"blank", "comment"}:
             while stack and item.indent <= stack[-1].line.indent:
                 _close_block(stack.pop())
 
@@ -127,7 +130,10 @@ def analyze(source: str, *, default_indent: int = 4) -> Analysis:
 
         if item.kind != "blank":
             for block in stack:
-                block.end_line = item.end_line
+                # A dedented comment must not keep a closed block alive, even
+                # though its indentation is ignored when closing the stack.
+                if item.kind != "comment" or item.indent > block.line.indent:
+                    block.end_line = item.end_line
 
         if line.opens_block:
             parent = stack[-1] if stack else None

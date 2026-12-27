@@ -115,7 +115,7 @@ def test_non_fixable_diagnostics_do_not_produce_actions() -> None:
             end=types.Position(line=0, character=1),
         ),
         message="Unknown image 'nope'.",
-        code="renpy-language-server.unknown-image",
+        code="unknown-image",
     )
 
     assert code_actions_for(URI, "", FULL_RANGE, [diagnostic]) == []

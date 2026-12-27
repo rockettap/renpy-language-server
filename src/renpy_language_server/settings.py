@@ -27,6 +27,11 @@ DiagnosticMode = Literal["open", "workspace"]
 DEFAULT_DIAGNOSTIC_RULES: dict[str, DiagnosticSeveritySetting] = {
     "indentation": "warning",
     "tabs": "warning",
+    "syntax": "error",
+    "syntax_statement": "off",
+    "syntax_python": "off",
+    "syntax_screen": "off",
+    "syntax_atl": "off",
     "filename": "off",
     "invalid_variable": "off",
     "reserved_names": "off",
